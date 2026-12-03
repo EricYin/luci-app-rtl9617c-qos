@@ -2381,3 +2381,66 @@ msgstr ""
 
 msgid "📦 Category: %s"
 msgstr ""
+
+msgid "Strict priority queueing (8 priority queues) + HW Shaper %s"
+msgstr ""
+
+msgid "Hybrid priority queueing (top %s strict + remaining WRR) + HW Shaper %s"
+msgstr ""
+
+msgid "Port egress shaping %s (burst %s)"
+msgstr ""
+
+msgid "Default (unlimited port egress speed)"
+msgstr ""
+
+msgid "1. Configure scheduling and hardware port shaping on physical Ethernet ports (LAN1–LAN4) and the PON optical port (pon0). Hardware port shaping now coexists with 8-VoQ ETS/SP without breaking L3FE hardware flow offload."
+msgstr ""
+
+msgid "2. Recommended for Ethernet WAN: When an upstream ONT in bridge mode connects to an Ethernet WAN port (lan1–lan4), enable the egress hardware port shaper and set it to 90%–95% of your contracted bandwidth to pull the bottleneck back into the local 8-VoQ hardware queues."
+msgstr ""
+
+msgid "3. Direct PON optical WAN (pon0): Upstream is already co-scheduled by OLT DBA grants and the on-chip PUC 8-VoQ queues, so keep the hardware port shaper at 0 (unlimited) in normal use; only enable if measured ISP burst buffering causes jitter, or on LAN ports to actively cap downstream bufferbloat."
+msgstr ""
+
+msgid "4. Enabling \"Hardware Queue Anti-Bufferbloat (WRED)\" below is recommended to reduce queueing delay under saturation. (Note: NIC TX offload and IPTV multicast offload switches are in Network → Hardware Offload.)"
+msgstr ""
+
+msgid "Click \"Add\" to configure 8-VoQ priority queueing and optional coexisting hardware port egress shaping on physical Ethernet ports (lan1–lan4) or PON optical port (pon0). Recommended mainly when using an Ethernet port as WAN (90%–95% of contracted speed); keep 0 for direct PON WAN in normal use."
+msgstr ""
+
+msgid "8-VoQ Priority Queueing Mode"
+msgstr ""
+
+msgid "None (FIFO / No 8-VoQ scheduling)"
+msgstr ""
+
+msgid "Hardware Port Egress Shaper (kbps)"
+msgstr ""
+
+msgid "0 = Unlimited (default). Coexists with 8-VoQ ETS/SP without breaking L3FE hardware offload. Recommended when using an Ethernet port as WAN (90%–95% of contracted bandwidth); keep 0 for direct PON WAN unless ISP burst buffering causes jitter."
+msgstr ""
+
+msgid "0 (Unlimited · default)"
+msgstr ""
+
+msgid "950000 (~950 Mbps · 1G WAN 95%)"
+msgstr ""
+
+msgid "Shaper Burst Buffer (Bytes)"
+msgstr ""
+
+msgid "Token bucket burst buffer (default 65536, min 16384 for TSO/GSO safety). Applied only when Hardware Port Egress Shaper > 0."
+msgstr ""
+
+msgid "SW fallback (update kernel for HW shaper)"
+msgstr ""
+
+msgid "Strict priority queueing (8 priority queues) + Shaper %s"
+msgstr ""
+
+msgid "Hybrid priority queueing (top %s strict + remaining WRR) + Shaper %s"
+msgstr ""
+
+msgid "Note (Legacy Kernel Detected): Current kernel does not expose /sys/kernel/debug/rtl9617c_te/shaper. Single-qdisc 8-VoQ ETS/SP continues working normally in hardware; hardware port shaper + 8-VoQ cascade offload requires updating the RTL9617C kernel driver."
+msgstr ""

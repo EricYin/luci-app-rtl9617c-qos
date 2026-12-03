@@ -173,7 +173,9 @@ let p_tbf = qos.build_port_tc_plan({
 	ingress_pir_kbps: '150000',
 	ingress_burst: '32768'
 });
-assert_eq(join(' ', p_tbf.root_cmd), 'tc qdisc replace dev lan1 root tbf rate 200000kbit burst 65536 latency 50ms', 'TBF cmd');
+assert_eq(join(' ', p_tbf.root_cmd), 'tc qdisc replace dev lan1 root handle 1: tbf rate 200000kbit burst 65536 latency 50ms', 'TBF cmd');
+assert_eq(p_tbf.egress_mode, 'none', 'legacy egress_mode=tbf normalized to none + shaper');
+assert_eq(p_tbf.shaper_kbps, 200000, 'TBF shaper_kbps parsed');
 assert_eq(join(' ', p_tbf.ingress_cmds[1]),
 	'tc filter replace dev lan1 ingress protocol all pref 10 flower skip_sw action police rate 100000kbit peakrate 150000kbit mtu 16384 burst 32768 conform-exceed drop/ok',
 	'flower police cmd');
@@ -187,9 +189,53 @@ let p_ets = qos.build_port_tc_plan({
 	voq0_quantum: '6000',
 	ingress_enable: '0'
 });
+assert_eq(p_ets.shaper_kbps, 0, 'ETS default shaper_kbps is 0');
+assert_eq(length(p_ets.egress_cmds), 1, 'pure ETS emits 1 command');
 assert_eq(join(' ', p_ets.root_cmd),
 	'tc qdisc replace dev lan2 root handle 1: ets bands 8 strict 6 quanta 3000 6000 priomap 7 6 5 4 3 2 1 0 7 6 5 4 3 2 1 0',
 	'ETS SP+WRR cmd maps strict to top VoQs 7..2 and WRR to VoQ 1..0');
+
+// 7b. Coexisting hardware port shaper + 8-VoQ ETS/SP cascade, parser & hitless hot-change matcher
+let p_coex = qos.build_port_tc_plan({
+	device: 'lan1',
+	enabled: '1',
+	egress_mode: 'ets',
+	strict_bands: '6',
+	shaper_kbps: '950000',
+	shaper_burst: '4096',
+	voq1_quantum: '3000',
+	voq0_quantum: '6000'
+});
+assert_eq(p_coex.shaper_burst, 16384, 'small TBF burst clamped to 16384B TSO/GSO floor');
+assert_eq(length(p_coex.egress_cmds), 2, 'coexisting TBF+ETS emits 2 cascaded commands');
+assert_eq(join(' ', p_coex.egress_cmds[0]),
+	'tc qdisc replace dev lan1 root handle 1: tbf rate 950000kbit burst 16384 latency 50ms',
+	'coexisting root 1: tbf cmd');
+assert_eq(join(' ', p_coex.egress_cmds[1]),
+	'tc qdisc replace dev lan1 parent 1:1 handle 10: ets bands 8 strict 6 quanta 3000 6000 priomap 7 6 5 4 3 2 1 0 7 6 5 4 3 2 1 0',
+	'coexisting child 10: ets cmd');
+assert_eq(join(' ', p_coex.tbf_change_cmd),
+	'tc qdisc change dev lan1 root handle 1: tbf rate 950000kbit burst 16384 latency 50ms',
+	'coexisting hitless tbf change cmd');
+
+let live_coex = join('\n', [
+	'qdisc tbf 1: root refcnt 2 offloaded rate 950Mbit burst 16Kb lat 50ms ',
+	' Sent 100 bytes 1 pkt (dropped 0, overlimits 0 requeues 0)',
+	'qdisc ets 10: parent 1:1 offloaded bands 8 strict 6 quanta 3000 6000 priomap 7 6 5 4 3 2 1 0 7 6 5 4 3 2 1 0 '
+]);
+let parsed_coex = qos.parse_tc_qdisc(live_coex);
+assert_eq(parsed_coex.mode, 'tbf+ets', 'parse_tc_qdisc detects tbf+ets');
+assert_eq(parsed_coex.rate_kbps, 950000, 'parse_tc_qdisc parses 950Mbit');
+assert_eq(parsed_coex.burst_bytes, 16384, 'parse_tc_qdisc parses 16Kb');
+assert_eq(qos.match_port_tc_live(live_coex, p_coex).full_match, true, 'match_port_tc_live exact match');
+
+let p_coex_800 = qos.build_port_tc_plan({
+	device: 'lan1', enabled: '1', egress_mode: 'ets', strict_bands: '6',
+	shaper_kbps: '800000', shaper_burst: '16384', voq1_quantum: '3000', voq0_quantum: '6000'
+});
+let m_chg = qos.match_port_tc_live(live_coex, p_coex_800);
+assert_eq(m_chg.can_hot_change_tbf, true, 'rate-only delta allows hitless tc qdisc change');
+assert_eq(m_chg.ets_ok, true, 'child 10: ets stays matched across rate change');
 
 // 8. DSCP remarking, DoS plan, Policer diff, WRED & Mirror builders
 let nft_dscp = qos.build_nft_rules(true, [{

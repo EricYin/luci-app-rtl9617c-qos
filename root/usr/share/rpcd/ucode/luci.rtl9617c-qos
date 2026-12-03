@@ -104,28 +104,20 @@ function inspect_ni_ports() {
 		port.qdisc_raw = qdisc;
 		port.ingress_raw = flt;
 
-		let tbf_m = match(qdisc, /qdisc tbf [^\n]+rate ([^ \t\n]+) burst ([^ \t\n]+)/);
-		let ets_m = match(qdisc, /qdisc ets [^\n]*bands ([0-9]+)[^\n]*(strict ([0-9]+))?/);
-		if (tbf_m != null) {
-			port.egress_summary = `Port download shaping ${tbf_m[1]} (burst ${tbf_m[2]})`;
-			port.egress_info = { mode: 'tbf', rate: tbf_m[1], burst: tbf_m[2] };
-		} else if (ets_m != null) {
-			if (ets_m[3] == '8') {
-				port.egress_summary = 'Strict priority queueing (8 priority queues)';
-				port.egress_info = { mode: 'sp' };
-			} else if (ets_m[3] != null) {
-				port.egress_summary = `Hybrid priority queueing (top ${ets_m[3]} strict + remaining WRR)`;
-				port.egress_info = { mode: 'ets', strict: ets_m[3] };
-			} else {
-				port.egress_summary = `Multi-queue priority scheduling (${ets_m[1]} queues)`;
-				port.egress_info = { mode: 'ets_bands', bands: ets_m[1] };
-			}
-		} else if (match(qdisc, /qdisc mqprio /) != null) {
+		let eg = qos.parse_tc_qdisc(qdisc);
+		port.egress_info = eg;
+		if (eg.mode == 'tbf+sp') {
+			port.egress_summary = `Strict priority queueing (8 priority queues) + HW shaper ${eg.rate}`;
+		} else if (eg.mode == 'tbf+ets') {
+			port.egress_summary = `Hybrid priority queueing (top ${eg.strict} strict + remaining WRR) + HW shaper ${eg.rate}`;
+		} else if (eg.mode == 'tbf') {
+			port.egress_summary = `Port download shaping ${eg.rate} (burst ${eg.burst})`;
+		} else if (eg.mode == 'sp') {
 			port.egress_summary = 'Strict priority queueing (8 priority queues)';
-			port.egress_info = { mode: 'sp' };
+		} else if (eg.mode == 'ets') {
+			port.egress_summary = `Hybrid priority queueing (top ${eg.strict} strict + remaining WRR)`;
 		} else {
 			port.egress_summary = 'Default (unlimited port download speed)';
-			port.egress_info = { mode: 'none' };
 		}
 
 		let pol_m = match(flt, /police [^\n]*rate ([^ \t\n]+)[^\n]*burst ([^ \t\n]+)/);
@@ -629,6 +621,7 @@ const methods = {
 				te_flow: qos.parse_te_flow(readfile(qos.te_file('te_flow'))),
 				dos: qos.parse_dos(readfile(qos.te_file('dos'))),
 				ni_ports: inspect_ni_ports(),
+				hw_shaper_cascade: access(qos.te_file('shaper'), 'r') == true,
 				nft: read_nft_stats(),
 				fe_summary: read_fe_qos_summary(),
 				mirror: read_fe_mirror(),

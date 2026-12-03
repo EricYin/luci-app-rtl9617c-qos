@@ -14,22 +14,44 @@ var PORT_FRIENDLY_NAMES = {
 	'pon0': _('PON Optical Port (ISP Fiber WAN Uplink)')
 };
 
-function formatEgressSummary(p) {
+function formatShaperRate(info) {
+	if (info && info.rate_kbps > 0) {
+		if (info.rate_kbps >= 1000000 && info.rate_kbps % 1000000 === 0)
+			return (info.rate_kbps / 1000000) + ' Gbps';
+		if (info.rate_kbps >= 1000) {
+			var mbps = info.rate_kbps / 1000;
+			return (info.rate_kbps % 1000 === 0 ? mbps.toFixed(0) : mbps.toFixed(1).replace(/\.0$/, '')) + ' Mbps';
+		}
+		return info.rate_kbps + ' kbps';
+	}
+	return (info && info.rate) ? info.rate : '';
+}
+
+function formatEgressSummary(p, hwCap) {
 	var info = p.egress_info;
 	if (info) {
+		var swTag = (hwCap === false) ? (' · ' + _('SW fallback (update kernel for HW shaper)')) : '';
 		if (info.mode === 'no_tc')
 			return _('tc not installed');
+		if (info.mode === 'tbf+sp')
+			return (hwCap === false)
+				? _('Strict priority queueing (8 priority queues) + Shaper %s').format(formatShaperRate(info)) + swTag
+				: _('Strict priority queueing (8 priority queues) + HW Shaper %s').format(formatShaperRate(info));
+		if (info.mode === 'tbf+ets')
+			return (hwCap === false)
+				? _('Hybrid priority queueing (top %s strict + remaining WRR) + Shaper %s').format(info.strict || 0, formatShaperRate(info)) + swTag
+				: _('Hybrid priority queueing (top %s strict + remaining WRR) + HW Shaper %s').format(info.strict || 0, formatShaperRate(info));
 		if (info.mode === 'tbf')
-			return _('Port download shaping %s (burst %s)').format(info.rate, info.burst);
+			return _('Port egress shaping %s (burst %s)').format(formatShaperRate(info), info.burst) + swTag;
 		if (info.mode === 'sp')
 			return _('Strict priority queueing (8 priority queues)');
 		if (info.mode === 'ets')
-			return _('Hybrid priority queueing (top %s strict + remaining WRR)').format(info.strict);
+			return _('Hybrid priority queueing (top %s strict + remaining WRR)').format(info.strict || 0);
 		if (info.mode === 'ets_bands')
 			return _('Multi-queue priority scheduling (%s queues)').format(info.bands);
-		return _('Default (unlimited port download speed)');
+		return _('Default (unlimited port egress speed)');
 	}
-	return p.egress_summary ? _(p.egress_summary) : _('Default (unlimited port download speed)');
+	return p.egress_summary ? _(p.egress_summary) : _('Default (unlimited port egress speed)');
 }
 
 function formatIngressSummary(p) {
@@ -49,6 +71,7 @@ function formatIngressSummary(p) {
 
 function renderLivePorts(container, data) {
 	var ports = (data && data.ni_ports) || [];
+	var hwShaperCap = !(data && data.hw_shaper_cascade === false);
 	var teFlow = (data && data.te_flow) || {};
 	var wredQueues = teFlow.wred_queues || [];
 
@@ -63,7 +86,7 @@ function renderLivePorts(container, data) {
 		return q.card(title, badge, [
 			E('p', { class: 'rq-note' }, [
 				E('strong', {}, [_('To this port (Download / Egress):')]), ' ',
-				formatEgressSummary(p)
+				formatEgressSummary(p, hwShaperCap)
 			]),
 			E('p', { class: 'rq-note' }, [
 				E('strong', {}, [_('From this port (Upload / Ingress):')]), ' ',
@@ -123,12 +146,18 @@ function renderLivePorts(container, data) {
 			])
 		]));
 
+	var guideLines = [
+		_('1. Configure scheduling and hardware port shaping on physical Ethernet ports (LAN1–LAN4) and the PON optical port (pon0). Hardware port shaping now coexists with 8-VoQ ETS/SP without breaking L3FE hardware flow offload.'),
+		_('2. Recommended for Ethernet WAN: When an upstream ONT in bridge mode connects to an Ethernet WAN port (lan1–lan4), enable the egress hardware port shaper and set it to 90%–95% of your contracted bandwidth to pull the bottleneck back into the local 8-VoQ hardware queues.'),
+		_('3. Direct PON optical WAN (pon0): Upstream is already co-scheduled by OLT DBA grants and the on-chip PUC 8-VoQ queues, so keep the hardware port shaper at 0 (unlimited) in normal use; only enable if measured ISP burst buffering causes jitter, or on LAN ports to actively cap downstream bufferbloat.'),
+		_('4. Enabling "Hardware Queue Anti-Bufferbloat (WRED)" below is recommended to reduce queueing delay under saturation. (Note: NIC TX offload and IPTV multicast offload switches are in Network → Hardware Offload.)')
+	];
+	if (!hwShaperCap) {
+		guideLines.unshift(_('Note (Legacy Kernel Detected): Current kernel does not expose /sys/kernel/debug/rtl9617c_te/shaper. Single-qdisc 8-VoQ ETS/SP continues working normally in hardware; hardware port shaper + 8-VoQ cascade offload requires updating the RTL9617C kernel driver.'));
+	}
+
 	dom.content(container, [
-		q.guideCard(_('How to Use (Per-Port Shaping & Anti-Lag Queueing)'), [
-			_('1. Configure scheduling and rate limits on physical Ethernet ports (LAN1–LAN4) and the PON optical port (pon0) using the ASIC\'s 8-level hardware priority queues.'),
-			_('2. Choosing a mode: (a) To cap total download speed on a LAN port, select "Port Download Shaping"; (b) To let high-priority gaming/voice traffic always go first, select "Strict Priority Queueing" (VoQ 7 highest → VoQ 0 lowest); (c) Recommended: "Hybrid Priority Queueing (ETS)", e.g., top 3 high-priority queues (CoS 7–5) strict and CoS 4–0 sharing bandwidth by weight. (Note: pon0 hardware PUC supports sp and ets only.)'),
-			_('3. Enabling "Hardware Queue Anti-Bufferbloat (WRED)" below is recommended to reduce queueing delay under saturation. (Note: NIC TX offload and IPTV multicast offload switches are in Network → Hardware Offload.)')
-		]),
+		q.guideCard(_('How to Use (Per-Port Shaping & Anti-Lag Queueing)'), guideLines),
 		E('div', { class: 'rq-grid' }, cards)
 	]);
 }
@@ -174,7 +203,7 @@ return view.extend({
 		go.rmempty = false;
 
 		var s = m.section(form.GridSection, 'port', _('Per-Port Shaping & Priority Queueing Policies'),
-			_('Click "Add" to configure priority queueing or whole-port rate limiting for physical ports (lan1–lan4) or PON optical port (pon0, hardware supports sp/ets only).'));
+			_('Click "Add" to configure 8-VoQ priority queueing and optional coexisting hardware port egress shaping on physical Ethernet ports (lan1–lan4) or PON optical port (pon0). Recommended mainly when using an Ethernet port as WAN (90%–95% of contracted speed); keep 0 for direct PON WAN in normal use.'));
 		s.addremove = true;
 		s.anonymous = true;
 		s.sortable = false;
@@ -215,28 +244,38 @@ return view.extend({
 			return true;
 		};
 
-		o = s.taboption('egress', form.ListValue, 'egress_mode', _('Download Shaping & Queueing Mode'));
+		o = s.taboption('egress', form.ListValue, 'egress_mode', _('8-VoQ Priority Queueing Mode'));
 		o.default = 'none';
 		o.rmempty = false;
-		o.value('none', _('Default (unlimited port download speed)'));
-		o.value('tbf', _('Port Download Shaping (cap total speed from router to PC/downstream router)'));
+		o.value('none', _('None (FIFO / No 8-VoQ scheduling)'));
 		o.value('sp', _('Strict Priority Queueing (CoS 7 → 0 strict priority; great for gaming/voice)'));
 		o.value('ets', _('Hybrid Priority Queueing (top queues strict, remaining queues share bandwidth by weight)'));
+		o.cfgvalue = function(section_id) {
+			var v = uci.get('rtl9617c_qos', section_id, 'egress_mode');
+			if (v === 'tbf')
+				return 'none';
+			return v || 'none';
+		};
 
-		o = s.taboption('egress', form.Value, 'shaper_kbps', _('Max Port Download Speed (kbps)'));
-		o.depends('egress_mode', 'tbf');
-		o.datatype = 'range(1,32767999)';
-		o.default = '100000';
-		o.placeholder = '100000 (= 100 Mbps)';
+		o = s.taboption('egress', form.Value, 'shaper_kbps', _('Hardware Port Egress Shaper (kbps)'),
+			_('0 = Unlimited (default). Coexists with 8-VoQ ETS/SP without breaking L3FE hardware offload. Recommended when using an Ethernet port as WAN (90%–95% of contracted bandwidth); keep 0 for direct PON WAN unless ISP burst buffering causes jitter.'));
+		o.datatype = 'range(0,32767999)';
+		o.default = '0';
+		o.placeholder = '0 (= Unlimited)';
+		o.value('0', _('0 (Unlimited · default)'));
 		o.value('50000', _('50000 (~50 Mbps)'));
 		o.value('100000', _('100000 (~100 Mbps)'));
 		o.value('200000', _('200000 (~200 Mbps)'));
 		o.value('500000', _('500000 (~500 Mbps)'));
-		o.value('1000000', _('1000000 (~1000 Mbps)'));
+		o.value('950000', _('950000 (~950 Mbps · 1G WAN 95%)'));
+		o.cfgvalue = function(section_id) {
+			var v = uci.get('rtl9617c_qos', section_id, 'shaper_kbps');
+			return (v != null && String(v).trim() !== '') ? String(v) : '0';
+		};
 
-		o = s.taboption('egress', form.Value, 'shaper_burst', _('Download Burst Buffer (Bytes)'));
-		o.depends('egress_mode', 'tbf');
-		o.datatype = 'range(4096,1048320)';
+		o = s.taboption('egress', form.Value, 'shaper_burst', _('Shaper Burst Buffer (Bytes)'),
+			_('Token bucket burst buffer (default 65536, min 16384 for TSO/GSO safety). Applied only when Hardware Port Egress Shaper > 0.'));
+		o.datatype = 'range(16384,1048320)';
 		o.default = '65536';
 		o.placeholder = _('Default 65536 (64 KB)');
 		o.modalonly = true;

@@ -421,31 +421,64 @@ function apply_single_port(sec, live_only) {
 
 	let is_pon = match(dev, /^pon/) != null;
 	if (is_pon && sec && qos.is_truthy(sec.enabled ?? '1')) {
-		if (sec.egress_mode == 'tbf')
-			log_warn(`port ${dev}: PON hardware PUC offload supports sp/ets scheduling only; tbf shapes CPU traffic only`);
 		if (qos.is_truthy(sec.ingress_enable ?? '0'))
 			log_warn(`port ${dev}: PON port ingress tc policing applies to non-offloaded CPU traffic only`);
 	}
 
 	let qdisc_out = read_tc_qdisc(dev);
-	let has_managed_root = match(qdisc_out, /qdisc (tbf|ets|mqprio) /) != null;
+	let st = qos.match_port_tc_live(qdisc_out, plan);
+	let has_managed_root = st.live.has_tbf || st.live.has_ets || st.live.has_mqprio;
 	let has_clsact = match(qdisc_out, /qdisc clsact /) != null;
 	let errors = 0;
 
-	if (plan.root_cmd != null) {
-		if (has_managed_root)
-			run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
-		if (run_cmd(tc_with_bin(plan.root_cmd), false) != 0) {
-			if (sec.egress_mode == 'sp' || sec.egress_mode == 'ets') {
-				if (is_pon)
-					log_warn(`port ${dev}: failed to apply ETS qdisc; check kernel CONFIG_NET_SCH_ETS and pon/epon/data.c ETS offload support`);
-				else
-					log_warn(`port ${dev}: failed to apply ETS qdisc; kernel may lack CONFIG_NET_SCH_ETS (TBF shaping and ingress policing still work)`);
-			}
-			errors++;
+	if (!st.full_match) {
+		if (st.want_tbf && access(qos.te_file('shaper'), 'r') != true) {
+			log_warn(`port ${dev}: kernel lacks ${qos.te_file('shaper')} (legacy ni_qos/pon driver); HW port shaper + 8-VoQ cascade offload requires updated RTL9617C kernel (applying tc in software fallback)`);
 		}
-	} else if (has_managed_root) {
-		run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+		if (!st.want_tbf && !st.want_ets) {
+			if (has_managed_root)
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+		} else if (st.want_tbf && st.tbf_root_present) {
+			if (!st.tbf_ok && run_cmd(tc_with_bin(plan.tbf_change_cmd), false) != 0)
+				errors++;
+			if (st.want_ets) {
+				if (!st.ets_ok && run_cmd(tc_with_bin(plan.ets_cmd), false) != 0) {
+					run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'parent', '1:1']), true);
+					if (run_cmd(tc_with_bin(plan.ets_cmd), false) != 0)
+						errors++;
+				}
+			} else if (st.live.has_ets && st.live.ets_parent == '1:1') {
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'parent', '1:1']), true);
+			}
+		} else if (st.want_tbf) {
+			if (run_cmd(tc_with_bin(plan.tbf_cmd), false) != 0) {
+				if (has_managed_root)
+					run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+				if (run_cmd(tc_with_bin(plan.tbf_cmd), false) != 0)
+					errors++;
+			}
+			if (st.want_ets && errors == 0) {
+				if (run_cmd(tc_with_bin(plan.ets_cmd), false) != 0) {
+					if (is_pon)
+						log_warn(`port ${dev}: failed to apply ETS qdisc under TBF; check kernel CONFIG_NET_SCH_ETS and pon/epon/data.c ETS+TBF offload support`);
+					else
+						log_warn(`port ${dev}: failed to apply ETS qdisc under TBF; check kernel CONFIG_NET_SCH_ETS and ni_qos.c ETS+TBF offload support`);
+					errors++;
+				}
+			}
+		} else {
+			if (run_cmd(tc_with_bin(plan.ets_cmd), false) != 0) {
+				if (has_managed_root)
+					run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+				if (run_cmd(tc_with_bin(plan.ets_cmd), false) != 0) {
+					if (is_pon)
+						log_warn(`port ${dev}: failed to apply ETS qdisc; check kernel CONFIG_NET_SCH_ETS and pon/epon/data.c ETS offload support`);
+					else
+						log_warn(`port ${dev}: failed to apply ETS qdisc; kernel may lack CONFIG_NET_SCH_ETS (TBF shaping and ingress policing still work)`);
+					errors++;
+				}
+			}
+		}
 	}
 
 	if (plan.ingress_enable) {

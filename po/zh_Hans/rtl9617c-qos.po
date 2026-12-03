@@ -2382,3 +2382,66 @@ msgstr "📌 默认基线"
 
 msgid "📦 Category: %s"
 msgstr "📦 分类：%s"
+
+msgid "Strict priority queueing (8 priority queues) + HW Shaper %s"
+msgstr "严格优先排队（8 级优先级队列）+ 硬件整形 %s"
+
+msgid "Hybrid priority queueing (top %s strict + remaining WRR) + HW Shaper %s"
+msgstr "混合优先排队（高 %s 级严格 + 其余 WRR）+ 硬件整形 %s"
+
+msgid "Port egress shaping %s (burst %s)"
+msgstr "网口出向硬件整形 %s（突发 %s）"
+
+msgid "Default (unlimited port egress speed)"
+msgstr "默认（网口出向不限速）"
+
+msgid "1. Configure scheduling and hardware port shaping on physical Ethernet ports (LAN1–LAN4) and the PON optical port (pon0). Hardware port shaping now coexists with 8-VoQ ETS/SP without breaking L3FE hardware flow offload."
+msgstr "1. 可在物理电口（LAN1–LAN4）及 PON 光口（pon0）配置 8-VoQ 优先级调度与硬件端口整形，两者现已支持级联并存且不破坏 L3FE 硬件流表卸载。"
+
+msgid "2. Recommended for Ethernet WAN: When an upstream ONT in bridge mode connects to an Ethernet WAN port (lan1–lan4), enable the egress hardware port shaper and set it to 90%–95% of your contracted bandwidth to pull the bottleneck back into the local 8-VoQ hardware queues."
+msgstr "2. 推荐在电口做 WAN 时使用：当上级桥接光猫接入本机电口 WAN（lan1–lan4）时，建议开启出方向硬件端口整形并设为签约带宽的 90%–95%，将拥塞瓶颈拉回本机 8-VoQ 硬件队列。"
+
+msgid "3. Direct PON optical WAN (pon0): Upstream is already co-scheduled by OLT DBA grants and the on-chip PUC 8-VoQ queues, so keep the hardware port shaper at 0 (unlimited) in normal use; only enable if measured ISP burst buffering causes jitter, or on LAN ports to actively cap downstream bufferbloat."
+msgstr "3. 光纤直连 PON 口（pon0）做 WAN：上行已由 OLT DBA 授权与片上 PUC 8-VoQ 协同调度，常规保持 0（不限速）即可；仅在实测运营商突发缓冲导致抖动，或在 LAN 口主动压制下行缓冲膨胀时按需开启。"
+
+msgid "4. Enabling \"Hardware Queue Anti-Bufferbloat (WRED)\" below is recommended to reduce queueing delay under saturation. (Note: NIC TX offload and IPTV multicast offload switches are in Network → Hardware Offload.)"
+msgstr "4. 建议开启下方「硬件队列抗膨胀（WRED）」以显著降低满载排队延迟。（注：网卡 TX 卸载与 IPTV 组播加速开关位于「网络 → 硬件卸载」。）"
+
+msgid "Click \"Add\" to configure 8-VoQ priority queueing and optional coexisting hardware port egress shaping on physical Ethernet ports (lan1–lan4) or PON optical port (pon0). Recommended mainly when using an Ethernet port as WAN (90%–95% of contracted speed); keep 0 for direct PON WAN in normal use."
+msgstr "点击「添加」可为物理电口（lan1–lan4）或 PON 光口（pon0）配置 8-VoQ 优先级排队及可选并存的出方向硬件端口整形。主要推荐在电口做 WAN 时开启（建议设为签约带宽的 90%–95%）；直连 PON 光口常规保持 0 即可。"
+
+msgid "8-VoQ Priority Queueing Mode"
+msgstr "8-VoQ 优先级排队模式"
+
+msgid "None (FIFO / No 8-VoQ scheduling)"
+msgstr "无（FIFO / 不启用 8-VoQ 调度）"
+
+msgid "Hardware Port Egress Shaper (kbps)"
+msgstr "硬件端口出向整形 (kbps)"
+
+msgid "0 = Unlimited (default). Coexists with 8-VoQ ETS/SP without breaking L3FE hardware offload. Recommended when using an Ethernet port as WAN (90%–95% of contracted bandwidth); keep 0 for direct PON WAN unless ISP burst buffering causes jitter."
+msgstr "0 = 不限速（默认）。可与 8-VoQ ETS/SP 并存且不破坏 L3FE 硬件卸载。推荐在电口做 WAN 时开启（建议设为签约带宽的 90%–95%）；光纤直连 PON 口常规保持 0，仅在实测突发抖动时按需开启。"
+
+msgid "0 (Unlimited · default)"
+msgstr "0（不限速 · 默认）"
+
+msgid "950000 (~950 Mbps · 1G WAN 95%)"
+msgstr "950000（约 950 Mbps · 千兆电口 WAN 95%）"
+
+msgid "Shaper Burst Buffer (Bytes)"
+msgstr "整形突发缓冲 (Bytes)"
+
+msgid "Token bucket burst buffer (default 65536, min 16384 for TSO/GSO safety). Applied only when Hardware Port Egress Shaper > 0."
+msgstr "令牌桶突发缓冲（默认 65536，最小 16384 以保障 TSO/GSO 帧不丢包）。仅在硬件端口出向整形 > 0 时生效。"
+
+msgid "SW fallback (update kernel for HW shaper)"
+msgstr "软件回退（需更新内核以启用硬件整形）"
+
+msgid "Strict priority queueing (8 priority queues) + Shaper %s"
+msgstr "严格优先级排队（8 优先级队列）+ 整形 %s"
+
+msgid "Hybrid priority queueing (top %s strict + remaining WRR) + Shaper %s"
+msgstr "混合优先级排队（前 %s 严格 + 其余 WRR）+ 整形 %s"
+
+msgid "Note (Legacy Kernel Detected): Current kernel does not expose /sys/kernel/debug/rtl9617c_te/shaper. Single-qdisc 8-VoQ ETS/SP continues working normally in hardware; hardware port shaper + 8-VoQ cascade offload requires updating the RTL9617C kernel driver."
+msgstr "提示（检测到旧版内核）：当前内核未提供 /sys/kernel/debug/rtl9617c_te/shaper（旧版 ni_qos/pon 驱动）。单独 8-VoQ ETS/SP 硬件调度不受影响；硬件端口整形与 8-VoQ 级联并存需要更新 RTL9617C 内核驱动。"
