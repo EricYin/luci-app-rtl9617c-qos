@@ -34,11 +34,11 @@
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/qos-offload.png" alt="Hardware Offload Console" width="100%" />
+      <img src="docs/images/en/qos-offload.png" alt="Hardware Offload Console" width="100%" />
       <p align="center"><sub>Hardware Offload: DMA LSO, page_pool zero-copy RX, 4-queue RSS, IPTV multicast & L3PE</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/qos-vpn.png" alt="VPN Hardware Offload & Crypto Engine" width="100%" />
+      <img src="docs/images/en/qos-vpn.png" alt="VPN Hardware Offload & Crypto Engine" width="100%" />
       <p align="center"><sub>VPN Hardware Offload: L2TPv2/PPTP ASIC offload, 90500000.crypto scaling, kTLS & NIST self-test</sub></p>
     </td>
   </tr>
