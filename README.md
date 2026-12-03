@@ -4,6 +4,8 @@
 
 **Realtek RTL9617C (Taurus) 经典轻量版硬件 QoS、芯片卸载、VPN 加密引擎与安全防护 LuCI 面板（v1）**
 
+**简体中文** | [English](README_EN.md)
+
 [![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](LICENSE)
 [![Target: RTL9617C](https://img.shields.io/badge/Target-RTL9617C%20(Taurus)-brightgreen.svg)](https://github.com/crysister/rtl9617c-packages)
 [![Zero Extra Kmod](https://img.shields.io/badge/Footprint-Lightweight%20%2F%20No%20DPI%20Kmod-blueviolet.svg)](#v1-与-v2-怎么选)
