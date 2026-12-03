@@ -1,31 +1,89 @@
-# luci-app-rtl9617c-qos
+<div align="center">
 
-LuCI Web UI, RPCD backend, and UCI control service for Realtek RTL9617C (Taurus) hardware QoS, traffic engineering, packet offloads, and VPN tunnel acceleration.
+# 🪶 luci-app-rtl9617c-qos
 
-## Features
+**Realtek RTL9617C (Taurus) 经典轻量版硬件 QoS、芯片卸载、VPN 加密引擎与安全防护 LuCI 面板（v1）**
 
-- **Hardware Offload & NIC Acceleration**: DMA LSO (`tx_csum` / `tso` / `tso_v6`) with live `ethtool -k` verification, `page_pool` zero-copy RX, multi-core IRQ/RPS/RFS steering status, GE 802.3az EEE toggle (`lan2`–`lan4`), IPTV hardware multicast replication, and experimental NAT66 / Dual-Header controls
-- **VPN Hardware Acceleration**: L2TPv2 / PPTP L3PE dual-header ASIC offload toggle, live Control/Content/EIF hardware slot inspection, kernel module & dialer tool self-check, and `/proc/crypto` engine comparison
-- **Host Policing**: Per-MAC hardware rate limiting & traffic counters (32-entry hardware policer)
-- **Port Shaping & 8-VoQ**: L2TE per-port shaper, 8-VoQ WRR/SP scheduling, WRED, and port EEE status
-- **Flow Priority Classification**: Hardware CoS priority rules with built-in application signature catalog
-- **DoS Protection & Port Mirroring**: Hardware L2/L3 DoS filters and hardware port mirroring
+[![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](LICENSE)
+[![Target: RTL9617C](https://img.shields.io/badge/Target-RTL9617C%20(Taurus)-brightgreen.svg)](https://github.com/crysister/rtl9617c-packages)
+[![Zero Extra Kmod](https://img.shields.io/badge/Footprint-Lightweight%20%2F%20No%20DPI%20Kmod-blueviolet.svg)](#v1-与-v2-怎么选)
+[![i18n: 中文 / EN](https://img.shields.io/badge/i18n-简体中文%20%7C%20English-orange.svg)](#界面展示)
 
-## Installation via OpenWrt / ImmortalWrt Feed
+*面向追求极简零侵入、无需额外七层 DPI 内核模块的玩家：纯基于原生 `nftables` + RTL9617C L2TE/L3TE/L3FE/Crypto 硬件能力，提供稳态 0% CPU 的单设备限速、端口整形、硬件加速、VPN 卸载与 DoS 防护。*
 
-Add the unified feed to `feeds.conf.default`:
+</div>
 
-```
+---
+
+## ✨ 核心卖点
+
+- **🪶 极简零负担，无额外 DPI 内核模块**：不需要加载 `kmod-rtl9617c-dpi`，直接联动内核 `fw4` / `tc` / `debugfs` 控制芯片硬流控，内存占用极低、规则路径清晰可审计。
+- **⏱️ 单设备 MAC 级硬件限速与流量统计**：支持最多 **32 台局域网设备**独立上下行限速或纯统计模式（限速设 0 不占令牌桶槽位），IPv4/IPv6 双向流量全部交由 ASIC 线速计数与限流，主 CPU 零参与。
+- **🚦 端口硬件整形与 8-VoQ ETS 级联共存**：支持在 `pon0` / `lan1..4` 配置硬件端口限速（HW TBF）与 8 队列 ETS 优先级调度级联共存，并自动探测内核 `/sys/kernel/debug/rtl9617c_te/shaper` 硬件能力（老内核自动平滑兼容并提示）。
+- **⚡ 完整芯片加速与 VPN 加密控制面**：内置与 v2 一致的「硬件加速与芯片卸载」「VPN 硬件加速与加密模块」「硬件网络攻击防护（DoS）」「硬件流量镜像抓包」四大硬件控制台。
+- **🛡️ 运行期能力自适应**：所有可选内核扩展（L3TE / WRED / L3PE / Crypto / PE 协处理器）均在运行期自动探测，功能按内核能力优雅降级，在 OpenWrt 与 ImmortalWrt 均可稳定运行。
+
+---
+
+## 🖼️ 实机界面展示
+
+> 经典 v1 与旗舰 v2 共享同源设计的硬件卸载与 VPN 加密控制台：
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/qos-offload.png" alt="硬件加速与芯片卸载" width="100%" />
+      <p align="center"><sub>硬件加速与芯片卸载：DMA LSO、page_pool 零拷贝、4 队列 RSS、IPTV 组播与 L3PE 隧道</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/qos-vpn.png" alt="VPN 硬件加速与加密模块" width="100%" />
+      <p align="center"><sub>VPN 硬件加速：L2TPv2/PPTP ASIC 卸载、90500000.crypto 实时调频、kTLS 与 NIST 自检</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## ⚖️ v1 与 v2 怎么选？
+
+> `luci-app-rtl9617c-qos`（v1）与 `luci-app-rtl9617c-qos-v2`（v2）在包管理器中声明互斥（`CONFLICTS`），请按需二选一：
+
+| 特性维度 | `luci-app-rtl9617c-qos`（本仓库 v1） | [`luci-app-rtl9617c-qos-v2`](https://github.com/crysister/luci-app-rtl9617c-qos-v2)（旗舰 v2） |
+| :--- | :---: | :---: |
+| 单设备 MAC 硬件限速 & 流量监控（32 设备） | ✅ | ✅ |
+| 端口 HW TBF 整形 + 8-VoQ ETS 级联共存 | ✅ | ✅ |
+| 硬件加速（DMA LSO / RSS / 组播 / L3PE / VPN / DoS / 镜像） | ✅ | ✅ |
+| 无需额外 DPI 内核模块、极简体积 | ✅ | —（包含 `kmod-rtl9617c-dpi`） |
+| 首包七层 DPI（TLS/QUIC SNI、OpenAppFilter、反 BT、大象流） | — | ✅ |
+| 应用/域名级 POL2 硬件令牌桶限速（如爱优腾/网盘限速） | — | ✅ |
+| 芯片级 POL2 硬件行为审计（环形图 / 桑基图 / SNI 日志） | — | ✅ |
+| 实时连接透视 + RTT 动态延迟调速（Autorate） | — | ✅ |
+
+---
+
+## 🚀 安装与编译
+
+```text
 src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git
 ```
-
-Then update and install:
 
 ```sh
 ./scripts/feeds update rtl9617c
 ./scripts/feeds install -a -p rtl9617c
 ```
 
-## License
+在 `make menuconfig` 中勾选 `LuCI → Applications → luci-app-rtl9617c-qos`（自动拉取 `+tc +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio` 及中文语言包）。
 
-GPL-2.0-or-later
+---
+
+## 🔗 关联仓库
+
+- 📦 统一软件源集合：[crysister/rtl9617c-packages](https://github.com/crysister/rtl9617c-packages)
+- 🚀 下一代智能硬件流控 v2（推荐）：[crysister/luci-app-rtl9617c-qos-v2](https://github.com/crysister/luci-app-rtl9617c-qos-v2)
+- ⚙️ PE 协处理器看板：[crysister/luci-app-rtl9617c-pe](https://github.com/crysister/luci-app-rtl9617c-pe)
+
+---
+
+## 📄 开源协议
+
+本项目基于 **GNU General Public License v2.0** 协议开源，详见 [LICENSE](LICENSE)。
