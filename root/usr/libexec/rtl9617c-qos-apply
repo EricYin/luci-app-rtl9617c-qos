@@ -2,9 +2,106 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
-import { access, chmod, glob, open, popen, readfile, rename, unlink, writefile } from 'fs';
+import { access, chmod, glob, lstat, mkdir, open, popen, readfile, readlink, rename, unlink } from 'fs';
 import { cursor } from 'uci';
 import * as qos from 'rtl9617c.qos';
+
+const RUN_DIR = getenv('RTL9617C_RUN_DIR') || '/var/run/rtl9617c-qos';
+const MY_PID = readlink('/proc/self') || ('' + time());
+let active_temps = [];
+let apply_lock_fd = null;
+
+function register_temp(path) {
+	push(active_temps, path);
+	return path;
+}
+
+function unregister_temp(path) {
+	let next = [];
+	for (let p in active_temps) {
+		if (p != path)
+			push(next, p);
+	}
+	active_temps = next;
+}
+
+function cleanup_temps() {
+	for (let p in active_temps)
+		unlink(p);
+	active_temps = [];
+}
+
+function release_apply_lock() {
+	if (apply_lock_fd) {
+		apply_lock_fd.lock('u');
+		apply_lock_fd.close();
+		apply_lock_fd = null;
+	}
+}
+
+function on_term_signal(sig) {
+	cleanup_temps();
+	release_apply_lock();
+	exit(128 + (+sig || 15));
+}
+
+signal('SIGINT', on_term_signal);
+signal('SIGTERM', on_term_signal);
+signal('SIGHUP', on_term_signal);
+
+function ensure_run_dir() {
+	let st = lstat(RUN_DIR);
+	if (st == null) {
+		mkdir(RUN_DIR, 0700);
+		chmod(RUN_DIR, 0700);
+		st = lstat(RUN_DIR);
+	}
+	if (st == null || st.type != 'directory')
+		return false;
+	chmod(RUN_DIR, 0700);
+	return true;
+}
+
+function write_temp_file(path, content, mode) {
+	register_temp(path);
+	let fd = open(path, 'w', mode || 0600);
+	if (!fd) {
+		unregister_temp(path);
+		return false;
+	}
+	let n = fd.write(content);
+	fd.close();
+	if (n == null || n < 0) {
+		unlink(path);
+		unregister_temp(path);
+		return false;
+	}
+	chmod(path, mode || 0600);
+	return true;
+}
+
+function remove_temp_file(path) {
+	unlink(path);
+	unregister_temp(path);
+}
+
+function acquire_apply_lock() {
+	if (getenv('RTL9617C_DRY_RUN'))
+		return true;
+	if (!ensure_run_dir())
+		return false;
+	let lock_path = RUN_DIR + '/apply.lock';
+	let fd = open(lock_path, 'w', 0600);
+	if (!fd)
+		return false;
+	chmod(lock_path, 0600);
+	if (!fd.lock('x')) {
+		fd.close();
+		return false;
+	}
+	apply_lock_fd = fd;
+	return true;
+}
 
 function log_warn(msg) {
 	warn('rtl9617c-qos: ' + msg + '\n');
@@ -311,17 +408,17 @@ function apply_dnsmasq_nftset(dnsmasq_conf) {
 		let cur = readfile(target);
 		if (cur == dnsmasq_conf)
 			continue;
-		let tmp = target + '.tmp';
-		if (writefile(tmp, dnsmasq_conf) == null) {
+		let tmp = `${target}.tmp.${MY_PID}`;
+		if (!write_temp_file(tmp, dnsmasq_conf, 0644)) {
 			log_warn(`failed to write ${tmp}`);
 			continue;
 		}
-		chmod(tmp, 0644);
 		if (!rename(tmp, target)) {
-			unlink(tmp);
+			remove_temp_file(tmp);
 			log_warn(`failed to replace ${target}`);
 			continue;
 		}
+		unregister_temp(tmp);
 		changed = true;
 	}
 
@@ -351,44 +448,59 @@ function apply_nftables(enabled, classify_sections, global_sec, app_sections) {
 
 	/* Validate generated sets + chain inside a throwaway inet table before touching fw4. */
 	if (gen.rule_count > 0 && !getenv('RTL9617C_DRY_RUN') && access('/usr/sbin/nft', 'x')) {
-		let check_path = '/tmp/.rtl9617c-qos-nft-check';
+		if (!ensure_run_dir()) {
+			log_warn(`failed to prepare root-only runtime dir ${RUN_DIR}; skipping fw4 update`);
+			return 1;
+		}
+		let check_path = `${RUN_DIR}/nft-check.${MY_PID}.tmp`;
 		let check_doc = 'table inet rtl9617c_qos_syntax_check {\n' + gen.content + '}\n';
-		if (writefile(check_path, check_doc) != null) {
+		if (write_temp_file(check_path, check_doc, 0600)) {
 			let rc = system(['/usr/sbin/nft', '-c', '-f', check_path]);
-			unlink(check_path);
+			remove_temp_file(check_path);
 			if (rc != 0) {
 				log_warn('generated nftables rules failed syntax check; skipping fw4 update');
 				return 1;
 			}
+		} else {
+			log_warn('failed to stage nftables syntax check file');
+			return 1;
 		}
 	}
 
-	let tmp_path = nft_out_path + '.tmp';
-	if (writefile(tmp_path, gen.content) == null) {
+	let tmp_path = `${nft_out_path}.tmp.${MY_PID}`;
+	if (!write_temp_file(tmp_path, gen.content, 0644)) {
 		log_warn(`failed to write ${tmp_path}`);
 		return 1;
 	}
 	if (!rename(tmp_path, nft_out_path)) {
-		unlink(tmp_path);
+		remove_temp_file(tmp_path);
 		log_warn(`failed to replace ${nft_out_path}`);
 		return 1;
 	}
+	unregister_temp(tmp_path);
 
 	if (!getenv('RTL9617C_SKIP_FW_RELOAD') && !getenv('RTL9617C_DRY_RUN') && access('/usr/sbin/nft', 'x')) {
+		if (!ensure_run_dir()) {
+			log_warn(`failed to prepare root-only runtime dir ${RUN_DIR}; skipping nft apply`);
+			return 1;
+		}
 		/* Apply directly into table inet fw4 in <10ms without triggering full fw4/OpenClash reload hooks. */
 		system(['/usr/sbin/nft', 'add', 'table', 'inet', 'fw4']);
 		system(['/usr/sbin/nft', 'flush', 'chain', 'inet', 'fw4', 'rtl9617c_qos_mangle']);
 		system(['/usr/sbin/nft', 'delete', 'chain', 'inet', 'fw4', 'rtl9617c_qos_mangle']);
 		if (gen.rule_count > 0) {
-			let apply_path = '/tmp/.rtl9617c-qos-nft-apply';
+			let apply_path = `${RUN_DIR}/nft-apply.${MY_PID}.tmp`;
 			let apply_doc = 'table inet fw4 {\n' + gen.content + '}\n';
-			if (writefile(apply_path, apply_doc) != null) {
+			if (write_temp_file(apply_path, apply_doc, 0600)) {
 				let rc = system(['/usr/sbin/nft', '-f', apply_path]);
-				unlink(apply_path);
+				remove_temp_file(apply_path);
 				if (rc != 0) {
 					log_warn('failed to load rtl9617c_qos_mangle into table inet fw4');
 					return 1;
 				}
+			} else {
+				log_warn('failed to stage nftables apply batch');
+				return 1;
 			}
 		}
 		/* Clean up unused app nftsets while keeping active sets (and cached DNS IPs) intact. */
@@ -556,6 +668,10 @@ function load_config() {
 
 let mode = ARGV[0] || 'apply';
 let target_dev = ARGV[1] || null;
+if (!acquire_apply_lock()) {
+	log_warn(`failed to acquire apply lock under ${RUN_DIR}`);
+	exit(1);
+}
 let cfg = load_config();
 let rc = 0;
 
@@ -578,12 +694,18 @@ if (mode == 'apply') {
 } else if (mode == 'iface') {
 	if (!target_dev || !qos.valid_netdev_name(target_dev)) {
 		log_warn('invalid interface argument to rtl9617c-qos-apply');
+		cleanup_temps();
+		release_apply_lock();
 		exit(1);
 	}
 	rc += apply_ports(cfg.enabled, cfg.ports, target_dev);
 } else {
 	warn(`usage: ${ARGV[0] || 'rtl9617c-qos-apply'} [apply|stop|iface <dev>]\n`);
+	cleanup_temps();
+	release_apply_lock();
 	exit(2);
 }
 
+cleanup_temps();
+release_apply_lock();
 exit(rc > 0 ? 1 : 0);

@@ -1,20 +1,76 @@
 include $(TOPDIR)/rules.mk
 
-LUCI_TITLE:=RTL9617C hardware QoS and Host Policing UI
-LUCI_DESCRIPTION:=Native Web UI and UCI control service for RTL9617C Host Policing, L2TE/8-VoQ port shaping, flowtable CoS priority rules, and L3TE/DoS telemetry
-LUCI_DEPENDS:=@TARGET_rtl9617c +luci-base +tc +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
-LUCI_PKGARCH:=all
+PKG_NAME:=luci-app-rtl9617c-qos
 PKG_VERSION:=0.1.0
 PKG_RELEASE:=12
 PKG_LICENSE:=GPL-2.0-or-later
-# CSSTidy 1.3 breaks CSS custom properties and responsive grid rules.
-CONFIG_LUCI_CSSTIDY:=
+PKG_BUILD_DEPENDS:=luci-base/host
 
-include $(TOPDIR)/feeds/luci/luci.mk
+include $(INCLUDE_DIR)/package.mk
+
+define Package/luci-app-rtl9617c-qos
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=RTL9617C hardware QoS and Host Policing UI
+  PKGARCH:=all
+  CONFLICTS:=luci-app-rtl9617c-qos-v2
+  DEPENDS:=@TARGET_rtl9617c +luci-base +tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
+  URL:=https://github.com/crysister/luci-app-rtl9617c-qos
+endef
+
+define Package/luci-app-rtl9617c-qos/description
+  Native Web UI and UCI control service for RTL9617C Host Policing, L2TE/8-VoQ port shaping, flowtable CoS priority rules, and L3TE/DoS telemetry
+endef
 
 define Package/luci-app-rtl9617c-qos/conffiles
 /etc/config/rtl9617c_qos
 /etc/rtl9617c-qos/app_signatures.json
+endef
+
+define Package/luci-i18n-rtl9617c-qos-zh-cn
+  SECTION:=luci
+  CATEGORY:=LuCI
+  TITLE:=luci-app-rtl9617c-qos - zh-cn translation
+  HIDDEN:=1
+  DEFAULT:=LUCI_LANG_zh_Hans||(ALL&&m)
+  DEPENDS:=luci-app-rtl9617c-qos
+  PKGARCH:=all
+endef
+
+define Package/luci-i18n-rtl9617c-qos-zh-cn/description
+  Translation for luci-app-rtl9617c-qos - 简体中文 (Simplified Chinese)
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)/htdocs $(PKG_BUILD_DIR)/root
+	$(CP) ./htdocs/. $(PKG_BUILD_DIR)/htdocs/
+	$(CP) ./root/. $(PKG_BUILD_DIR)/root/
+endef
+
+define Build/Compile
+endef
+
+define Package/luci-app-rtl9617c-qos/install
+	$(INSTALL_DIR) $(1)/www
+	cp -pR $(PKG_BUILD_DIR)/htdocs/* $(1)/www/
+	$(INSTALL_DIR) $(1)/
+	cp -pR $(PKG_BUILD_DIR)/root/* $(1)/
+	$(INSTALL_DIR) $(1)/usr/libexec
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/rtl9617c-qos-apply $(1)/usr/libexec/rtl9617c-qos-apply
+	chmod 0755 $(1)/usr/share/rpcd/ucode/luci.rtl9617c-qos \
+		   $(1)/etc/init.d/rtl9617c-qos \
+		   $(1)/etc/hotplug.d/iface/90-rtl9617c-qos \
+		   $(1)/etc/uci-defaults/96-rtl9617c-qos-perms
+endef
+
+define Package/luci-i18n-rtl9617c-qos-zh-cn/install
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	echo "uci set luci.languages.zh_cn='简体中文 (Simplified Chinese)'; uci commit luci" \
+		> $(1)/etc/uci-defaults/luci-i18n-rtl9617c-qos-zh-cn
+	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/i18n
+	$(STAGING_DIR_HOSTPKG)/bin/po2lmo ./po/zh_Hans/rtl9617c-qos.po \
+		$(1)/usr/lib/lua/luci/i18n/rtl9617c-qos.zh-cn.lmo
 endef
 
 define Package/luci-app-rtl9617c-qos/postinst
@@ -46,4 +102,5 @@ fi
 exit 0
 endef
 
-# call BuildPackage - OpenWrt buildroot signature
+$(eval $(call BuildPackage,luci-app-rtl9617c-qos))
+$(eval $(call BuildPackage,luci-i18n-rtl9617c-qos-zh-cn))

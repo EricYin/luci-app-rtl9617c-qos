@@ -661,7 +661,7 @@ export function normalize_domain(raw) {
 	if (raw == null)
 		return null;
 	let s = lc(trim('' + raw));
-	if (s == '')
+	if (s == '' || index(s, '\x00') >= 0 || match(s, /[[:cntrl:]]/))
 		return null;
 	let rule_m = match(s, /^(domain-suffix|domain|host-suffix|host)\s*,\s*([^, \t\r\n#]+)/);
 	if (rule_m != null)
@@ -1481,8 +1481,8 @@ export function build_app_plan(enabled, app_sections, catalog) {
 			for (let p in (app.udp || []))
 				udp_set['' + p] = true;
 			for (let dom in (app.domains || [])) {
-				let d = lc(trim('' + dom));
-				if (d == '')
+				let d = normalize_domain(dom);
+				if (d == null)
 					continue;
 				let prev = domain_winner[d];
 				if (prev == null ||

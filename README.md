@@ -22,7 +22,7 @@
 - **🪶 极简零负担，无额外 DPI 内核模块**：不需要加载 `kmod-rtl9617c-dpi`，直接联动内核 `fw4` / `tc` / `debugfs` 控制芯片硬流控，内存占用极低、规则路径清晰可审计。
 - **⏱️ 单设备 MAC 级硬件限速与流量统计**：支持最多 **32 台局域网设备**独立上下行限速或纯统计模式（限速设 0 不占令牌桶槽位），IPv4/IPv6 双向流量全部交由 ASIC 线速计数与限流，主 CPU 零参与。
 - **🚦 端口硬件整形与 8-VoQ ETS 级联共存**：支持在 `pon0` / `lan1..4` 配置硬件端口限速（HW TBF）与 8 队列 ETS 优先级调度级联共存，并自动探测内核 `/sys/kernel/debug/rtl9617c_te/shaper` 硬件能力（老内核自动平滑兼容并提示）。
-- **⚡ 完整芯片加速与 VPN 加密控制面**：内置与 v2 一致的「硬件加速与芯片卸载」「VPN 硬件加速与加密模块」「硬件网络攻击防护（DoS）」「硬件流量镜像抓包」四大硬件控制台。
+- **⚡ 芯片加速与 VPN 卸载控制面**：内置「硬件加速与芯片卸载」「VPN 硬件加速（L2TPv2/PPTP 卸载与片上 Crypto 状态只读监测）」「硬件网络攻击防护（DoS）」「硬件流量镜像抓包」四大硬件控制台（主动加密引擎调频/压测/kTLS/NIST 自检归属旗舰 v2）。
 - **🛡️ 运行期能力自适应**：所有可选内核扩展（L3TE / WRED / L3PE / Crypto / PE 协处理器）均在运行期自动探测，功能按内核能力优雅降级，在 OpenWrt 与 ImmortalWrt 均可稳定运行。
 
 ---
@@ -39,7 +39,7 @@
     </td>
     <td width="50%">
       <img src="docs/images/qos-vpn.png" alt="VPN 硬件加速与加密模块" width="100%" />
-      <p align="center"><sub>VPN 硬件加速：L2TPv2/PPTP ASIC 卸载、90500000.crypto 实时调频、kTLS 与 NIST 自检</sub></p>
+      <p align="center"><sub>VPN 硬件加速：L2TPv2/PPTP ASIC 卸载与片上加密引擎状态监测（主动调频/kTLS/NIST 自检见 v2）</sub></p>
     </td>
   </tr>
 </table>
@@ -54,7 +54,7 @@
 | :--- | :---: | :---: |
 | 单设备 MAC 硬件限速 & 流量监控（32 设备） | ✅ | ✅ |
 | 端口 HW TBF 整形 + 8-VoQ ETS 级联共存 | ✅ | ✅ |
-| 硬件加速（DMA LSO / RSS / 组播 / L3PE / VPN / DoS / 镜像） | ✅ | ✅ |
+| 硬件加速（DMA LSO / RSS / 组播 / L3PE / VPN 卸载 / DoS / 镜像） | ✅（Crypto 只读） | ✅（含 Crypto 调频 / kTLS / NIST 自检） |
 | 无需额外 DPI 内核模块、极简体积 | ✅ | —（包含 `kmod-rtl9617c-dpi`） |
 | 首包七层 DPI（TLS/QUIC SNI、OpenAppFilter、反 BT、大象流） | — | ✅ |
 | 应用/域名级 POL2 硬件令牌桶限速（如爱优腾/网盘限速） | — | ✅ |
@@ -77,7 +77,7 @@ src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git
 ./scripts/feeds install -a -p rtl9617c
 ```
 
-在 `make menuconfig` 中勾选 `LuCI → Applications → luci-app-rtl9617c-qos`（自动拉取 `+tc +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio` 及中文语言包）。
+在 `make menuconfig` 中勾选 `LuCI → Applications → luci-app-rtl9617c-qos`（自动拉取 `+tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio` 及中文语言包，`sch_ets` 已内置于 RTL9617C 内核）。
 
 ---
 

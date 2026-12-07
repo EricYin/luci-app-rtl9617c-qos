@@ -522,4 +522,31 @@ assert_eq(imp_rep.total_apps, 1, 'replace mode keeps only imported apps');
 let imp_empty = qos.parse_batch_import('# only comments\n\n', { format: 'auto', mode: 'replace' }, mock_catalog);
 assert_eq(imp_empty.ok, false, 'empty replace import rejected safely');
 
+// 13. build_app_plan domain sanitization prevents dnsmasq nftset injection
+let evil_cat = {
+	version: 'test-sec',
+	categories: [{ id: 'custom', name: 'Custom', default_cos: 5, count: 1 }],
+	apps: [{
+		id: 'c_sec',
+		name: 'SecTest',
+		cat: 'custom',
+		domains: [
+			'evil.com/4#inet#fw4#x\naddress=/bank.com/1.2.3.4',
+			'-bad.example.com',
+			'bad_host.example.com',
+			'*.Good.Example.COM.'
+		],
+		tcp: [],
+		udp: []
+	}],
+	by_id: {},
+	by_cat: { custom: [] }
+};
+evil_cat.by_id['c_sec'] = evil_cat.apps[0];
+push(evil_cat.by_cat.custom, evil_cat.apps[0]);
+let app_sec = qos.build_app_plan(true, [{ '.name': 'sec', enabled: '1', match_type: 'app', app_id: 'c_sec', cos: '5' }], evil_cat);
+assert_eq(app_sec.domain_count, 1, 'only normalized valid domain kept in build_app_plan');
+assert_true(index(app_sec.dnsmasq_conf, 'nftset=/good.example.com/4#inet#fw4#rtl9617c_qos_app_c5_v4,6#inet#fw4#rtl9617c_qos_app_c5_v6') >= 0, 'normalized domain emitted');
+assert_true(index(app_sec.dnsmasq_conf, 'address=') < 0 && index(app_sec.dnsmasq_conf, '-bad') < 0, 'malicious dnsmasq directive rejected');
+
 print('ALL QOS UCODE UNIT TESTS PASSED\n');

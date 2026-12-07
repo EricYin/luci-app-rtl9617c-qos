@@ -22,7 +22,7 @@
 - **🪶 Minimal Footprint (No Extra DPI Kernel Module)**: Runs without loading `kmod-rtl9617c-dpi`, driving hardware QoS cleanly via standard `fw4`, `tc`, and kernel `debugfs` interfaces.
 - **⏱️ 32-Device Hardware MAC Rate Limiting & Accounting**: Independent bidirectional IPv4/IPv6 upload & download hardware policers (or zero-overhead stats-only mode with rate = `0`) handled at line rate in ASIC.
 - **🚦 Hardware Port Shaper + 8-VoQ ETS Cascade Coexistence**: Configures hardware port shaping (HW TBF) cascaded with 8-queue ETS priority scheduling on `pon0` and `lan1..4`, auto-detecting `/sys/kernel/debug/rtl9617c_te/shaper` at runtime.
-- **⚡ Full Silicon Offload & VPN Crypto Control Plane**: Ships the complete Hardware Offload (DMA LSO, `page_pool`, RSS/RFS, EEE, IPTV multicast, L3PE), VPN Hardware Offload & Crypto Engine (`90500000.crypto` scaling & benchmark), Hardware DoS Protection, and Hardware Traffic Mirroring consoles.
+- **⚡ Silicon Offload & VPN Control Plane**: Ships Hardware Offload (DMA LSO, `page_pool`, RSS/RFS, EEE, IPTV multicast, L3PE), VPN Hardware Offload (L2TPv2/PPTP ASIC offload + read-only Crypto Engine telemetry), Hardware DoS Protection, and Hardware Traffic Mirroring consoles (active `90500000.crypto` scaling, benchmark, kTLS, and NIST self-test are exclusive to v2).
 - **🛡️ Graceful Runtime Capability Detection**: Automatically probes optional kernel extensions at runtime and degrades gracefully across both OpenWrt and ImmortalWrt kernels.
 
 ---
@@ -39,7 +39,7 @@
     </td>
     <td width="50%">
       <img src="docs/images/en/qos-vpn.png" alt="VPN Hardware Offload & Crypto Engine" width="100%" />
-      <p align="center"><sub>VPN Hardware Offload: L2TPv2/PPTP ASIC offload, 90500000.crypto scaling, kTLS & NIST self-test</sub></p>
+      <p align="center"><sub>VPN Hardware Offload: L2TPv2/PPTP ASIC offload & Crypto Engine telemetry (active scaling, kTLS & NIST self-test in v2)</sub></p>
     </td>
   </tr>
 </table>
@@ -54,7 +54,7 @@
 | :--- | :---: | :---: |
 | Per-device MAC hardware policing & accounting (32 hosts) | ✅ | ✅ |
 | Port HW TBF shaper + 8-VoQ ETS cascade coexistence | ✅ | ✅ |
-| Hardware Offload, VPN Crypto Engine, DoS & Traffic Mirroring | ✅ | ✅ |
+| Hardware Offload, VPN Offload, DoS & Traffic Mirroring | ✅ (read-only crypto) | ✅ (full crypto scaling / kTLS / NIST) |
 | Minimal footprint without extra DPI kernel module | ✅ | — (bundles `kmod-rtl9617c-dpi`) |
 | First-packet L7 DPI (TLS/QUIC SNI, OpenAppFilter, Anti-BT, Elephant) | — | ✅ |
 | Per-App / Domain POL2 hardware token bucket rate limiting | — | ✅ |
@@ -77,7 +77,7 @@ src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git
 ./scripts/feeds install -a -p rtl9617c
 ```
 
-Select `LuCI → Applications → luci-app-rtl9617c-qos` in `make menuconfig` (automatically pulls `+tc +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio`).
+Select `LuCI → Applications → luci-app-rtl9617c-qos` in `make menuconfig` (automatically pulls `+tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio`; `sch_ets` is built into the RTL9617C kernel).
 
 ---
 
