@@ -5,7 +5,8 @@
 			"uci": [ "rtl9617c_qos" ],
 			"ubus": {
 				"luci.rtl9617c-qos": [ "status", "app_catalog", "app_catalog_full" ],
-				"luci-rpc": [ "getHostHints", "getNetworkDevices" ]
+				"luci-rpc": [ "getHostHints", "getNetworkDevices" ],
+				"luci.rtl9617c-pe": [ "status" ]
 			}
 		},
 		"write": {
@@ -20,7 +21,8 @@
 					"app_catalog_delete_app",
 					"app_catalog_import",
 					"app_catalog_reset"
-				]
+				],
+				"luci.rtl9617c-pe": [ "set_feature", "set_params" ]
 			}
 		}
 	}
