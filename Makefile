@@ -12,7 +12,7 @@ define Package/luci-app-rtl9617c-qos
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
-  TITLE:=RTL9617C hardware QoS and Host Policing UI
+  TITLE:=RTL9617C hardware QoS and Host Policing UI (Legacy v1 - Deprecated)
   PKGARCH:=all
   CONFLICTS:=luci-app-rtl9617c-qos-v2
   DEPENDS:=@TARGET_rtl9617c +luci-base +tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
@@ -20,7 +20,11 @@ define Package/luci-app-rtl9617c-qos
 endef
 
 define Package/luci-app-rtl9617c-qos/description
-  Native Web UI and UCI control service for RTL9617C Host Policing, L2TE/8-VoQ port shaping, flowtable CoS priority rules, and L3TE/DoS telemetry
+  [Deprecated / Maintenance-Only] Legacy v1 Web UI and UCI control service for
+  RTL9617C Host Policing, L2TE/8-VoQ port shaping, flowtable CoS priority rules,
+  and L3TE/DoS telemetry. Superseded by luci-app-rtl9617c-qos-v2, which supports
+  pure hardware QoS mode without kmod-rtl9617c-dpi when
+  CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2_WITH_DPI is disabled.
 endef
 
 define Package/luci-app-rtl9617c-qos/conffiles

@@ -15,6 +15,9 @@
 
 </div>
 
+> [!NOTE]
+> **Deprecated / Maintenance-Only**: [luci-app-rtl9617c-qos-v2](https://github.com/crysister/luci-app-rtl9617c-qos-v2) now supports pure hardware QoS mode without `kmod-rtl9617c-dpi` by disabling `PACKAGE_luci-app-rtl9617c-qos-v2_WITH_DPI` in `make menuconfig`. New builds should use `luci-app-rtl9617c-qos-v2`; this legacy v1 repository is kept in maintenance-only mode for existing `.config` compatibility.
+
 ---
 
 ## ✨ Key Highlights

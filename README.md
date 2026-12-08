@@ -15,6 +15,9 @@
 
 </div>
 
+> [!NOTE]
+> **维护态 / 已由 v2 替代**：[luci-app-rtl9617c-qos-v2](https://github.com/crysister/luci-app-rtl9617c-qos-v2) 现已支持在 `make menuconfig` 中关闭 `PACKAGE_luci-app-rtl9617c-qos-v2_WITH_DPI`，以**零额外 DPI 内核模块**的纯硬件 QoS 模式运行（涵盖本仓全部硬件流控功能）。新固件构建建议直接使用 `luci-app-rtl9617c-qos-v2`；本 v1 仓库仅保留给存量旧配置做安全维护，不再新增功能。
+
 ---
 
 ## ✨ 核心卖点
