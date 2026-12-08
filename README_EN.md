@@ -77,7 +77,7 @@ src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git
 ./scripts/feeds install -a -p rtl9617c
 ```
 
-Select `LuCI → Applications → luci-app-rtl9617c-qos` in `make menuconfig` (automatically pulls `+tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio`; `sch_ets` is built into the RTL9617C kernel).
+Select `LuCI → Applications → luci-app-rtl9617c-qos` in `make menuconfig` (automatically pulls `+tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police`; `sch_ets` is built into the RTL9617C kernel).
 
 ---
 

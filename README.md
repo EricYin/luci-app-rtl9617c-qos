@@ -77,7 +77,7 @@ src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git
 ./scripts/feeds install -a -p rtl9617c
 ```
 
-在 `make menuconfig` 中勾选 `LuCI → Applications → luci-app-rtl9617c-qos`（自动拉取 `+tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio` 及中文语言包，`sch_ets` 已内置于 RTL9617C 内核）。
+在 `make menuconfig` 中勾选 `LuCI → Applications → luci-app-rtl9617c-qos`（自动拉取 `+tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police` 及中文语言包，`sch_ets` 已内置于 RTL9617C 内核）。
 
 ---
 

@@ -15,7 +15,7 @@ define Package/luci-app-rtl9617c-qos
   TITLE:=RTL9617C hardware QoS and Host Policing UI
   PKGARCH:=all
   CONFLICTS:=luci-app-rtl9617c-qos-v2
-  DEPENDS:=@TARGET_rtl9617c +luci-base +tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +kmod-sched-mqprio +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
+  DEPENDS:=@TARGET_rtl9617c +luci-base +tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
   URL:=https://github.com/crysister/luci-app-rtl9617c-qos
 endef
 
