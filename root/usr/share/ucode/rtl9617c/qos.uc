@@ -1997,7 +1997,14 @@ export function build_port_tc_plan(sec) {
 	if (!valid_netdev_name(dev))
 		return { error: `Invalid device name '${dev}'` };
 
+	let missing_fields = [];
+	if (sec.enabled == null || trim('' + sec.enabled) == '')
+		push(missing_fields, 'enabled');
+
 	let enabled = is_truthy(sec.enabled ?? '1');
+	if (enabled && (sec.egress_mode == null || trim('' + sec.egress_mode) == ''))
+		push(missing_fields, 'egress_mode');
+
 	let raw_mode = enabled ? trim('' + (sec.egress_mode ?? 'none')) : 'none';
 	let legacy_tbf = false;
 	let egress_mode = raw_mode;
@@ -2043,6 +2050,8 @@ export function build_port_tc_plan(sec) {
 	if (egress_mode == 'sp') {
 		strict_bands = VOQ_COUNT;
 	} else if (egress_mode == 'ets') {
+		if (sec.strict_bands == null || trim('' + sec.strict_bands) == '')
+			push(missing_fields, 'strict_bands');
 		strict_bands = parse_uint(sec.strict_bands ?? '0', 0, VOQ_COUNT);
 		if (strict_bands == null)
 			return { error: `Invalid strict_bands on ${dev}` };
@@ -2058,10 +2067,16 @@ export function build_port_tc_plan(sec) {
 
 	let tbf_cmd = null;
 	let tbf_change_cmd = null;
+	let tbf_fifo_cmd = null;
 	let ets_cmd = null;
 	let egress_cmds = [];
 
 	if (shaper_kbps > 0) {
+		let tbf_limit = int((shaper_kbps * 25) / 4) + shaper_burst;
+		if (tbf_limit < shaper_burst * 2)
+			tbf_limit = shaper_burst * 2;
+		if (tbf_limit > 1073741824)
+			tbf_limit = 1073741824;
 		tbf_cmd = [
 			'tc', 'qdisc', 'replace', 'dev', dev, 'root', 'handle', '1:', 'tbf',
 			'rate', shaper_kbps + 'kbit', 'burst', '' + shaper_burst, 'latency', '50ms'
@@ -2069,6 +2084,10 @@ export function build_port_tc_plan(sec) {
 		tbf_change_cmd = [
 			'tc', 'qdisc', 'change', 'dev', dev, 'root', 'handle', '1:', 'tbf',
 			'rate', shaper_kbps + 'kbit', 'burst', '' + shaper_burst, 'latency', '50ms'
+		];
+		tbf_fifo_cmd = [
+			'tc', 'qdisc', 'replace', 'dev', dev, 'parent', '1:1', 'bfifo',
+			'limit', '' + tbf_limit
 		];
 		push(egress_cmds, tbf_cmd);
 	}
@@ -2111,6 +2130,8 @@ export function build_port_tc_plan(sec) {
 
 	return {
 		device: dev,
+		enabled: enabled,
+		missing_fields: missing_fields,
 		egress_mode: egress_mode,
 		shaper_kbps: shaper_kbps,
 		shaper_burst: shaper_burst,
@@ -2118,12 +2139,81 @@ export function build_port_tc_plan(sec) {
 		quanta: quanta,
 		tbf_cmd: tbf_cmd,
 		tbf_change_cmd: tbf_change_cmd,
+		tbf_fifo_cmd: tbf_fifo_cmd,
 		ets_cmd: ets_cmd,
 		egress_cmds: egress_cmds,
 		root_cmd: length(egress_cmds) > 0 ? egress_cmds[0] : null,
 		ingress_enable: ingress_enable,
 		ingress_cmds: ingress_cmds
 	};
+};
+
+export function check_port_preflight(plan, st, live_only) {
+	if (live_only || !plan || !plan.enabled)
+		return { ok: true, missing: [], reason: null };
+
+	let missing = plan.missing_fields || [];
+	let critical = [];
+	for (let f in missing) {
+		if (f == 'egress_mode' || f == 'strict_bands')
+			push(critical, f);
+	}
+	if (length(critical) == 0)
+		return { ok: true, missing: [], reason: null };
+
+	return {
+		ok: false,
+		missing: missing,
+		reason: `port ${plan.device}: refusing incomplete port UCI section (missing: ${join(', ', missing)}); preserving existing live qdisc`
+	};
+};
+
+export function build_port_rollback_cmds(dev, live) {
+	let cmds = [];
+	if (!valid_netdev_name(dev))
+		return cmds;
+
+	let has_tbf = (live != null && live.has_tbf && live.tbf_is_root && (live.rate_kbps || 0) > 0);
+	let has_ets = (live != null && live.has_ets && live.bands == VOQ_COUNT);
+	if (!has_tbf && !has_ets) {
+		push(cmds, ['tc', 'qdisc', 'del', 'dev', dev, 'root']);
+		return cmds;
+	}
+
+	if (has_tbf) {
+		let burst = live.burst_bytes || TBF_DEFAULT_BURST;
+		if (burst < TBF_MIN_BURST)
+			burst = TBF_MIN_BURST;
+		if (burst > TBF_MAX_BURST)
+			burst = TBF_MAX_BURST;
+		push(cmds, [
+			'tc', 'qdisc', 'replace', 'dev', dev, 'root', 'handle', '1:', 'tbf',
+			'rate', live.rate_kbps + 'kbit', 'burst', '' + burst, 'latency', '50ms'
+		]);
+	}
+
+	if (has_ets) {
+		let strict = live.strict ?? 0;
+		let cmd = has_tbf
+			? ['tc', 'qdisc', 'replace', 'dev', dev, 'parent', '1:1', 'handle', '10:', 'ets', 'bands', '8', 'strict', '' + strict]
+			: ['tc', 'qdisc', 'replace', 'dev', dev, 'root', 'handle', '1:', 'ets', 'bands', '8', 'strict', '' + strict];
+		if (strict < VOQ_COUNT && length(live.quanta || []) == VOQ_COUNT - strict) {
+			push(cmd, 'quanta');
+			for (let qv in live.quanta)
+				push(cmd, '' + qv);
+		}
+		if (live.priomap) {
+			push(cmd, 'priomap');
+			for (let p in split(trim(live.priomap), /[ \t]+/))
+				if (p != '')
+					push(cmd, p);
+		} else {
+			push(cmd, 'priomap', ...ETS_PRIOMAP_LIST);
+		}
+		push(cmds, cmd);
+	}
+
+	return cmds;
 };
 
 export function match_port_tc_live(qdisc_out, plan) {

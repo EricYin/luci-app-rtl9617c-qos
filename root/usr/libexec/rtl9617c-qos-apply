@@ -539,8 +539,14 @@ function apply_single_port(sec, live_only) {
 
 	let qdisc_out = read_tc_qdisc(dev);
 	let st = qos.match_port_tc_live(qdisc_out, plan);
+	let pf = qos.check_port_preflight(plan, st, live_only);
+	if (!pf.ok) {
+		log_warn(pf.reason);
+		return 1;
+	}
 	let has_managed_root = st.live.has_tbf || st.live.has_ets || st.live.has_mqprio;
 	let has_clsact = match(qdisc_out, /qdisc clsact /) != null;
+	let egress_errors = 0;
 	let errors = 0;
 
 	if (!st.full_match) {
@@ -552,30 +558,31 @@ function apply_single_port(sec, live_only) {
 				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
 		} else if (st.want_tbf && st.tbf_root_present) {
 			if (!st.tbf_ok && run_cmd(tc_with_bin(plan.tbf_change_cmd), false) != 0)
-				errors++;
+				egress_errors++;
 			if (st.want_ets) {
 				if (!st.ets_ok && run_cmd(tc_with_bin(plan.ets_cmd), false) != 0) {
-					run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'parent', '1:1']), true);
+					run_cmd(tc_with_bin(plan.tbf_fifo_cmd), true);
 					if (run_cmd(tc_with_bin(plan.ets_cmd), false) != 0)
-						errors++;
+						egress_errors++;
 				}
 			} else if (st.live.has_ets && st.live.ets_parent == '1:1') {
-				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'parent', '1:1']), true);
+				if (run_cmd(tc_with_bin(plan.tbf_fifo_cmd), false) != 0)
+					egress_errors++;
 			}
 		} else if (st.want_tbf) {
 			if (run_cmd(tc_with_bin(plan.tbf_cmd), false) != 0) {
 				if (has_managed_root)
 					run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
 				if (run_cmd(tc_with_bin(plan.tbf_cmd), false) != 0)
-					errors++;
+					egress_errors++;
 			}
-			if (st.want_ets && errors == 0) {
+			if (st.want_ets && egress_errors == 0) {
 				if (run_cmd(tc_with_bin(plan.ets_cmd), false) != 0) {
 					if (is_pon)
 						log_warn(`port ${dev}: failed to apply ETS qdisc under TBF; check kernel CONFIG_NET_SCH_ETS and pon/epon/data.c ETS+TBF offload support`);
 					else
 						log_warn(`port ${dev}: failed to apply ETS qdisc under TBF; check kernel CONFIG_NET_SCH_ETS and ni_qos.c ETS+TBF offload support`);
-					errors++;
+					egress_errors++;
 				}
 			}
 		} else {
@@ -587,8 +594,27 @@ function apply_single_port(sec, live_only) {
 						log_warn(`port ${dev}: failed to apply ETS qdisc; check kernel CONFIG_NET_SCH_ETS and pon/epon/data.c ETS offload support`);
 					else
 						log_warn(`port ${dev}: failed to apply ETS qdisc; kernel may lack CONFIG_NET_SCH_ETS (TBF shaping and ingress policing still work)`);
-					errors++;
+					egress_errors++;
 				}
+			}
+		}
+		if (egress_errors > 0) {
+			errors += egress_errors;
+			if (!getenv('RTL9617C_DRY_RUN')) {
+				let rb_cmds = qos.build_port_rollback_cmds(dev, st.live);
+				let rb_err = 0;
+				log_warn(`port ${dev}: egress qdisc update failed; rolling back to previous live scheduler`);
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+				for (let argv in rb_cmds) {
+					if (argv[2] == 'del' && argv[5] == 'root')
+						continue;
+					if (run_cmd(tc_with_bin(argv), false) != 0) {
+						rb_err++;
+						break;
+					}
+				}
+				if (rb_err > 0)
+					run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
 			}
 		}
 	}

@@ -217,6 +217,7 @@ return view.extend({
 		o = s.taboption('egress', form.Flag, 'enabled', _('Enable'));
 		o.default = '1';
 		o.rmempty = false;
+		o.forcewrite = true;
 		o.editable = true;
 
 		o = s.taboption('egress', form.Value, 'device', _('Target Physical Port'));
@@ -247,6 +248,7 @@ return view.extend({
 		o = s.taboption('egress', form.ListValue, 'egress_mode', _('8-VoQ Priority Queueing Mode'));
 		o.default = 'none';
 		o.rmempty = false;
+		o.forcewrite = true;
 		o.value('none', _('None (FIFO / No 8-VoQ scheduling)'));
 		o.value('sp', _('Strict Priority Queueing (CoS 7 → 0 strict priority; great for gaming/voice)'));
 		o.value('ets', _('Hybrid Priority Queueing (top queues strict, remaining queues share bandwidth by weight)'));
@@ -261,6 +263,8 @@ return view.extend({
 			_('0 = Unlimited (default). Coexists with 8-VoQ ETS/SP without breaking L3FE hardware offload. Recommended when using an Ethernet port as WAN (90%–95% of contracted bandwidth); keep 0 for direct PON WAN unless ISP burst buffering causes jitter.'));
 		o.datatype = 'range(0,32767999)';
 		o.default = '0';
+		o.rmempty = false;
+		o.forcewrite = true;
 		o.placeholder = '0 (= Unlimited)';
 		o.value('0', _('0 (Unlimited · default)'));
 		o.value('50000', _('50000 (~50 Mbps)'));
@@ -277,12 +281,15 @@ return view.extend({
 			_('Token bucket burst buffer (default 65536, min 16384 for TSO/GSO safety). Applied only when Hardware Port Egress Shaper > 0.'));
 		o.datatype = 'range(16384,1048320)';
 		o.default = '65536';
+		o.rmempty = false;
 		o.placeholder = _('Default 65536 (64 KB)');
 		o.modalonly = true;
 
 		o = s.taboption('egress', form.ListValue, 'strict_bands', _('Strict High-Priority Queues (Allocated Down From CoS 7)'));
 		o.depends('egress_mode', 'ets');
 		o.default = '2';
+		o.rmempty = false;
+		o.forcewrite = true;
 		for (var b = 0; b <= 8; b++) {
 			o.value(String(b), b === 0
 				? _('0 (all 8 priority levels share bandwidth by weight)')
