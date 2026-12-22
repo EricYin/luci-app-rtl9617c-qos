@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-rtl9617c-qos
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=17
+PKG_RELEASE:=18
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_BUILD_DEPENDS:=luci-base/host
 
@@ -12,7 +12,7 @@ define Package/luci-app-rtl9617c-qos
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
-  TITLE:=RTL9617C hardware QoS and Host Policing UI (Legacy v1 - Deprecated)
+  TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) hardware QoS & Host Policing UI (Legacy v1 - Deprecated)
   PKGARCH:=all
   CONFLICTS:=luci-app-rtl9617c-qos-v2
   DEPENDS:=@TARGET_rtl9617c +luci-base +tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
@@ -21,7 +21,7 @@ endef
 
 define Package/luci-app-rtl9617c-qos/description
   [Deprecated / Maintenance-Only] Legacy v1 Web UI and UCI control service for
-  RTL9617C Host Policing, L2TE/8-VoQ port shaping, flowtable CoS priority rules,
+  Realtek Taurus (RTL9617C/9615C/9607DM) Host Policing, L2TE/8-VoQ port shaping, flowtable CoS priority rules,
   and L3TE/DoS telemetry. Superseded by luci-app-rtl9617c-qos-v2, which supports
   pure hardware QoS mode without kmod-rtl9617c-dpi when
   CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2_WITH_DPI is disabled.

@@ -5,6 +5,32 @@ import { access, chmod, glob, mkdir, open, popen, readfile, rename, unlink, writ
 import { cursor } from 'uci';
 import * as qos from 'rtl9617c.qos';
 
+let _soc_name_cache = null;
+
+function detect_soc_name() {
+	if (_soc_name_cache != null)
+		return _soc_name_cache;
+	let m = trim(readfile('/sys/devices/soc0/machine') || '');
+	if (m != '' && m != 'unknown') {
+		_soc_name_cache = m;
+		return _soc_name_cache;
+	}
+	let compat = readfile('/proc/device-tree/compatible') || '';
+	if (index(compat, 'rtl9615c') >= 0)
+		_soc_name_cache = 'RTL9615C';
+	else if (index(compat, 'rtl9607dm') >= 0)
+		_soc_name_cache = 'RTL9607DM';
+	else if (index(compat, 'rtl9607ds') >= 0)
+		_soc_name_cache = 'RTL9607DS';
+	else if (index(compat, 'rtl9607dq') >= 0)
+		_soc_name_cache = 'RTL9607DQ';
+	else if (index(compat, 'rtl9619') >= 0)
+		_soc_name_cache = 'RTL9619';
+	else
+		_soc_name_cache = 'RTL9617C';
+	return _soc_name_cache;
+}
+
 function uptime_ms() {
 	let raw = readfile('/proc/uptime');
 	if (raw == null)
@@ -617,6 +643,7 @@ const methods = {
 	status: {
 		call: function() {
 			return {
+				soc: detect_soc_name(),
 				hostpol: read_hostpol_fresh(),
 				te_flow: qos.parse_te_flow(readfile(qos.te_file('te_flow'))),
 				dos: qos.parse_dos(readfile(qos.te_file('dos'))),

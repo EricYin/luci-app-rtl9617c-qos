@@ -259,7 +259,7 @@ function openCatalogManager(initialTab, onDirtyClose) {
 			return;
 		var doc = {
 			version: state.catalog.version || 'custom-v1',
-			source: state.catalog.source || 'RTL9617C App Signature Catalog',
+			source: state.catalog.source || 'App Signature Catalog',
 			categories: state.catalog.categories || [],
 			apps: state.catalog.apps || []
 		};

@@ -282,7 +282,9 @@ return view.extend({
 		return m.render().then(function(formNode) {
 			return q.setupLivePage(
 				_('Per-Device Upload / Download Rate Limiting & Traffic Stats'),
-				_('Configure independent upload/download rate limits and live traffic statistics by MAC address for LAN phones, PCs, NAS, or TVs. All policing and accounting runs directly in the RTL9617C ASIC with zero CPU usage.'),
+				function(soc) {
+					return _('Configure independent upload/download rate limits and live traffic statistics by MAC address for LAN phones, PCs, NAS, or TVs. All policing and accounting runs directly in the %s ASIC with zero CPU usage.').format(soc);
+				},
 				liveMount,
 				function(next, prev) {
 					renderLiveHosts(liveMount, next, prev, hints);

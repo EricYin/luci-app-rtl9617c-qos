@@ -110,7 +110,7 @@ function renderLivePorts(container, data) {
 
 	if (!cards.length) {
 		cards.push(q.card(_('Physical Port Status'), q.badge(_('No ports detected'), 'warn'), [
-			E('p', { class: 'rq-note' }, [_('No online RTL9617C physical ports found yet.')])
+			E('p', { class: 'rq-note' }, [_('No online physical ports found yet.')])
 		]));
 	}
 
@@ -153,7 +153,7 @@ function renderLivePorts(container, data) {
 		_('4. Enabling "Hardware Queue Anti-Bufferbloat (WRED)" below is recommended to reduce queueing delay under saturation. (Note: NIC TX offload and IPTV multicast offload switches are in Network → Hardware Offload.)')
 	];
 	if (!hwShaperCap) {
-		guideLines.unshift(_('Note (Legacy Kernel Detected): Current kernel does not expose /sys/kernel/debug/rtl9617c_te/shaper. Single-qdisc 8-VoQ ETS/SP continues working normally in hardware; hardware port shaper + 8-VoQ cascade offload requires updating the RTL9617C kernel driver.'));
+		guideLines.unshift(_('Note (Legacy Kernel Detected): Current kernel does not expose /sys/kernel/debug/rtl9617c_te/shaper. Single-qdisc 8-VoQ ETS/SP continues working normally in hardware; hardware port shaper + 8-VoQ cascade offload requires updating the kernel driver.'));
 	}
 
 	dom.content(container, [

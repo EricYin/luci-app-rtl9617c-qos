@@ -220,14 +220,57 @@ function normalizeHints(raw) {
 	return out;
 }
 
+var SOC_STORAGE_KEY = 'rq_v1_soc_name_v1';
+var cachedSocName = null;
+
+function getSocName() {
+	if (cachedSocName)
+		return cachedSocName;
+	try {
+		var saved = window.sessionStorage.getItem(SOC_STORAGE_KEY);
+		if (saved) {
+			cachedSocName = saved;
+			return cachedSocName;
+		}
+	} catch (e) {}
+	return 'RTL9617C';
+}
+
+function setSocName(soc) {
+	if (!soc || typeof soc !== 'string')
+		return getSocName();
+	var clean = soc.trim();
+	if (!clean || clean === 'unknown')
+		return getSocName();
+	cachedSocName = clean;
+	try { window.sessionStorage.setItem(SOC_STORAGE_KEY, clean); } catch (e) {}
+	return clean;
+}
+
 function setupLivePage(title, subtitle, liveMount, onData, formNode) {
 	ensureCss();
 	var updatedEl = E('span', { class: 'rq-updated' }, [_('Loading…')]);
 	var paused = false;
 	var prevState = null;
+	var initSoc = getSocName();
+	var eyebrowEl = E('p', { class: 'rq-eyebrow' }, [
+		_('%s Hardware Smart QoS & Rate Limiting · Full ASIC Offload with Zero CPU Overhead').format(initSoc)
+	]);
+	var subtitleEl = E('p', { class: 'rq-note' }, [
+		typeof subtitle === 'function' ? subtitle(initSoc) : subtitle
+	]);
+
+	function syncSocHeader(soc) {
+		var resolved = setSocName(soc);
+		eyebrowEl.textContent = _('%s Hardware Smart QoS & Rate Limiting · Full ASIC Offload with Zero CPU Overhead').format(resolved);
+		if (typeof subtitle === 'function')
+			subtitleEl.textContent = subtitle(resolved);
+	}
 
 	function refresh() {
 		return callStatusRpc().then(function(next) {
+			if (next && next.soc)
+				syncSocHeader(next.soc);
 			var t = new Date();
 			updatedEl.textContent = _('Updated at %s').format(t.toTimeString().slice(0, 8));
 			onData(next, prevState);
@@ -275,9 +318,9 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode) {
 	return E('div', { class: 'rtlqos' }, [
 		E('div', { class: 'rq-header' }, [
 			E('div', {}, [
-				E('p', { class: 'rq-eyebrow' }, [_('Hardware Smart QoS & Rate Limiting · Full ASIC Offload with Zero CPU Overhead')]),
+				eyebrowEl,
 				E('h2', {}, [title]),
-				E('p', { class: 'rq-note' }, [subtitle])
+				subtitleEl
 			]),
 			E('div', { class: 'rq-controls' }, [
 				updatedEl,
@@ -313,5 +356,7 @@ return baseclass.extend({
 	formatKbpsLimit: formatKbpsLimit,
 	validUnicastMac: validUnicastMac,
 	normalizeHints: normalizeHints,
+	getSocName: getSocName,
+	setSocName: setSocName,
 	setupLivePage: setupLivePage
 });
