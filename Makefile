@@ -15,7 +15,7 @@ define Package/luci-app-rtl9617c-qos
   TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) hardware QoS & Host Policing UI (Legacy v1 - Deprecated)
   PKGARCH:=all
   CONFLICTS:=luci-app-rtl9617c-qos-v2
-  DEPENDS:=@TARGET_rtl9617c +luci-base +tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
+  DEPENDS:=@(TARGET_taurus||TARGET_rtl9617c) +luci-base +tc +kmod-sched-core +kmod-sched-flower +kmod-sched-act-police +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci
   URL:=https://github.com/crysister/luci-app-rtl9617c-qos
 endef
 
