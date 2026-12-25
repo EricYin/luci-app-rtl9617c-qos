@@ -1071,13 +1071,16 @@ return view.extend({
 		return Promise.all([
 			uci.load('rtl9617c_qos'),
 			q.callHostHints(),
-			q.callAppCatalog()
+			q.callAppCatalog(),
+			q.callStatus().catch(function() { return null; }),
+			q.ensureCss()
 		]);
 	},
 
 	render: function(loaded) {
 		var hints = q.normalizeHints(loaded ? loaded[1] : {});
 		var catalog = (loaded && loaded[2]) || { categories: [], apps: [] };
+		var initStatus = loaded && loaded[3];
 		var catById = {};
 		var appById = {};
 		(catalog.categories || []).forEach(function(c) { catById[c.id] = c; });
@@ -1289,6 +1292,9 @@ return view.extend({
 		o.value('both', _('Bidirectional'));
 		o.value('src', _('One-Way (Src -> Dst)'));
 
+		if (initStatus)
+			renderLiveClassify(liveMount, initStatus, catIndex);
+
 		return m.render().then(function(formNode) {
 			return q.setupLivePage(
 				_('App & Game Priority'),
@@ -1297,7 +1303,11 @@ return view.extend({
 				function(next) {
 					renderLiveClassify(liveMount, next, catIndex);
 				},
-				formNode
+				formNode,
+				{
+					skipInitialFetch: !!initStatus,
+					initialData: initStatus
+				}
 			);
 		});
 	}

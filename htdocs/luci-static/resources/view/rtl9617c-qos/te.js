@@ -137,10 +137,15 @@ function renderLiveTe(container, data) {
 
 return view.extend({
 	load: function() {
-		return uci.load('rtl9617c_qos');
+		return Promise.all([
+			uci.load('rtl9617c_qos'),
+			q.callStatus().catch(function() { return null; }),
+			q.ensureCss()
+		]);
 	},
 
-	render: function() {
+	render: function(loaded) {
+		var initStatus = loaded && loaded[1];
 		var liveMount = E('div');
 		var m = new form.Map('rtl9617c_qos', null, null);
 		var o;
@@ -217,6 +222,9 @@ return view.extend({
 		o.default = '4095';
 		o.rmempty = false;
 
+		if (initStatus)
+			renderLiveTe(liveMount, initStatus);
+
 		return m.render().then(function(formNode) {
 			return q.setupLivePage(
 				_('Hardware Policer Channels & Shared Groups'),
@@ -227,7 +235,11 @@ return view.extend({
 				function(next) {
 					renderLiveTe(liveMount, next);
 				},
-				formNode
+				formNode,
+				{
+					skipInitialFetch: !!initStatus,
+					initialData: initStatus
+				}
 			);
 		});
 	}

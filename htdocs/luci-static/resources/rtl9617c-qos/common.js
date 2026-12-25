@@ -94,16 +94,31 @@ var callHostHintsRpc = rpc.declare({
 	reject: false
 });
 
+var _cssReadyPromise = null;
 function ensureCss() {
 	var id = 'rtl9617c-qos-css';
-	if (document.getElementById(id))
-		return;
+	var existing = document.getElementById(id);
+	if (existing)
+		return _cssReadyPromise || Promise.resolve();
 	var link = E('link', {
 		id: id,
 		rel: 'stylesheet',
 		href: L.resource('rtl9617c-qos/common.css') + '?v=20261208a'
 	});
+	_cssReadyPromise = new Promise(function(resolve) {
+		var done = false;
+		function finish() {
+			if (done) return;
+			done = true;
+			resolve();
+		}
+		link.addEventListener('load', finish);
+		link.addEventListener('error', finish);
+		if (typeof window !== 'undefined' && window.setTimeout)
+			window.setTimeout(finish, 1200);
+	});
 	document.head.appendChild(link);
+	return _cssReadyPromise;
 }
 
 function badge(text, tone) {
@@ -247,11 +262,15 @@ function setSocName(soc) {
 	return clean;
 }
 
-function setupLivePage(title, subtitle, liveMount, onData, formNode) {
+function setupLivePage(title, subtitle, liveMount, onData, formNode, opts) {
 	ensureCss();
+	opts = opts || {};
 	var updatedEl = E('span', { class: 'rq-updated' }, [_('Loading…')]);
 	var paused = false;
-	var prevState = null;
+	var prevState = opts.initialData || null;
+	var initSocOpt = opts.initialSoc || (opts.initialData && opts.initialData.soc);
+	if (initSocOpt)
+		setSocName(initSocOpt);
 	var initSoc = getSocName();
 	var eyebrowEl = E('p', { class: 'rq-eyebrow' }, [
 		_('%s Hardware Smart QoS & Rate Limiting · Full ASIC Offload with Zero CPU Overhead').format(initSoc)
@@ -313,7 +332,12 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode) {
 	}, [_('Apply Rules Now')]);
 
 	poll.add(refresh, 3);
-	refresh();
+	if (opts.skipInitialFetch) {
+		var t0 = new Date();
+		updatedEl.textContent = _('Updated at %s').format(t0.toTimeString().slice(0, 8));
+	} else {
+		refresh();
+	}
 
 	return E('div', { class: 'rtlqos' }, [
 		E('div', { class: 'rq-header' }, [
@@ -346,6 +370,7 @@ return baseclass.extend({
 	callAppCatalogImport: callAppCatalogImportRpc,
 	callAppCatalogReset: callAppCatalogResetRpc,
 	callHostHints: callHostHintsRpc,
+	ensureCss: ensureCss,
 	badge: badge,
 	card: card,
 	guideCard: guideCard,

@@ -232,10 +232,17 @@ function renderLiveVpn(container, data) {
 
 return view.extend({
 	load: function() {
-		return uci.load('rtl9617c_qos');
+		return Promise.all([
+			uci.load('rtl9617c_qos'),
+			q.callStatus().catch(function() { return null; }),
+			peHook.callStatus(),
+			q.ensureCss()
+		]);
 	},
 
-	render: function() {
+	render: function(loaded) {
+		var initStatus = loaded && loaded[1];
+		var initPe = loaded && loaded[2];
 		var liveMount = E('div');
 		var m = new form.Map('rtl9617c_qos', null, null);
 
@@ -248,9 +255,12 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
+		if (initStatus)
+			renderLiveVpn(liveMount, initStatus);
+
 		return m.render().then(function(formNode) {
 			var peMount = E('div');
-			var refreshPe = peHook.mount(peMount, [ 'ipsec', 'srv6' ], _('PE Coprocessor Tunnel & Crypto Offload (Non-Exclusive)'), false);
+			var refreshPe = peHook.mount(peMount, [ 'ipsec', 'srv6' ], _('PE Coprocessor Tunnel & Crypto Offload (Non-Exclusive)'), false, initPe);
 			var combinedLive = E('div', {}, [ liveMount, peMount ]);
 			return q.setupLivePage(
 				_('VPN Hardware Offload & Crypto Engine'),
@@ -262,7 +272,11 @@ return view.extend({
 					renderLiveVpn(liveMount, next);
 					refreshPe();
 				},
-				formNode
+				formNode,
+				{
+					skipInitialFetch: !!initStatus,
+					initialData: initStatus
+				}
 			);
 		});
 	}

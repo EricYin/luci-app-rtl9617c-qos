@@ -166,12 +166,16 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			uci.load('rtl9617c_qos'),
-			q.callStatus()
+			q.callStatus().catch(function() { return null; }),
+			peHook.callStatus(),
+			q.ensureCss()
 		]);
 	},
 
 	render: function(loaded) {
-		var initial = (loaded && loaded[1]) || {};
+		var initStatus = loaded && loaded[1];
+		var initPe = loaded && loaded[2];
+		var initial = initStatus || {};
 		var niPorts = initial.ni_ports || [];
 		var liveMount = E('div');
 
@@ -338,9 +342,12 @@ return view.extend({
 		o.placeholder = _('Default 65536 (64 KB)');
 		o.modalonly = true;
 
+		if (initStatus)
+			renderLivePorts(liveMount, initStatus);
+
 		return m.render().then(function(formNode) {
 			var peMount = E('div');
-			var refreshPe = peHook.mount(peMount, [ 'fq_codel' ], _('PE Coprocessor Fair Queueing Offload (Non-Exclusive)'), false);
+			var refreshPe = peHook.mount(peMount, [ 'fq_codel' ], _('PE Coprocessor Fair Queueing Offload (Non-Exclusive)'), false, initPe);
 			var combinedLive = E('div', {}, [ liveMount, peMount ]);
 			return q.setupLivePage(
 				_('Physical Port Bandwidth Shaping & Priority Queueing'),
@@ -350,7 +357,11 @@ return view.extend({
 					renderLivePorts(liveMount, next);
 					refreshPe();
 				},
-				formNode
+				formNode,
+				{
+					skipInitialFetch: !!initStatus,
+					initialData: initStatus
+				}
 			);
 		});
 	}
